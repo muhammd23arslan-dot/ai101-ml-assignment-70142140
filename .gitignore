@@ -1,0 +1,52 @@
+# =====================================================================
+# Secrets & Private Study Guides (NEVER push to GitHub)
+# =====================================================================
+.env
+.env.*
+STUDY_GUIDE*.md
+*Study_Guide*.md
+study_guide/
+Assignment_ML_Three_Data_Modalities.pdf
+Report_Template_Two_Column.pdf
+
+# =====================================================================
+# Python / Jupyter / Virtual Environments
+# =====================================================================
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+venv/
+.venv/
+env/
+
+# =====================================================================
+# Large Model Checkpoints & Raw Dataset Archives (> 50 MB rule)
+# =====================================================================
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.h5
+*.keras
+*.onnx
+*.pkl
+*.joblib
+*.zip
+*.tar.gz
+*.xlsx
+*.arff
+
+# Ignore raw downloaded datasets, but keep data/README.md and split CSVs if small
+*/data/Dry_Bean_Dataset/
+*/data/Dry_Bean_Dataset.csv
+!*/data/README.md
+!*/data/splits/*.csv
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fdb_latexmk
+*.fls
+*.synctex.gz
