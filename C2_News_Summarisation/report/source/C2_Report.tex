@@ -1,0 +1,135 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+\usepackage[top=1.4cm,bottom=1.5cm,left=1.35cm,right=1.35cm,columnsep=0.55cm]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+
+\hypersetup{colorlinks=true, urlcolor=blue, citecolor=blue, linkcolor=blue}
+\captionsetup{font=footnotesize, labelfont=bf, skip=2.5pt}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3.5pt}{1.5pt}
+\setlength{\parskip}{1.8pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\twocolumn[
+\begin{center}
+{\scriptsize \textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[2.5pt]
+{\Large \textbf{Task C2: Abstractive Summarisation of BBC News Articles}}\\[3.5pt]
+{\small Muhammad Arslan Majeed \quad|\quad Roll No.\ 70142140 \quad|\quad Section C}\\[2pt]
+{\footnotesize Repository: \url{https://github.com/muhammd23arslan-dot/ai101-ml-assignment-70142140} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}\\[3.5pt]
+\rule{\textwidth}{0.6pt}
+\end{center}
+\vspace{1pt}
+]
+
+\section*{1. Introduction}
+Abstractive news summarisation condenses multi-paragraph articles into a single fluent sentence that synthesizes core events rather than copying source text verbatim. On BBC's XSum dataset, where journalists' one-sentence summaries exhibit 83\% novel bigrams, extractive heuristics fail. On deterministic 20k/1k/1k XSum splits, we compare the \texttt{Lead-1} baseline, a scratch-trained PyTorch \textbf{GRU Encoder--Decoder with Luong Attention} (untuned vs.\ tuned beam search), and pretrained \textbf{\texttt{t5-small}} (untuned zero-shot vs.\ 3-epoch fine-tuned). Three-epoch fine-tuned \texttt{t5-small} with beam search (\texttt{no\_repeat\_ngram\_size=3}) achieved \textbf{25.11 ROUGE-1 / 5.77 ROUGE-2 / 19.07 ROUGE-L}, beating \texttt{Lead-1} (16.13 ROUGE-1), untuned \texttt{t5-small} (18.72), and tuned GRU+Attention (19.97).
+
+\section*{2. Problem Statement}
+Given a source news document $\mathbf{x}=(x_1,\dots,x_M)$, we learn a conditional sequence-to-sequence model $P_\theta(\mathbf{y}\mid\mathbf{x})=\prod_{t=1}^N P_\theta(y_t\mid y_{<t},\mathbf{x})$ generating a one-sentence summary $\mathbf{y}=(y_1,\dots,y_N)$ ($N\ll M$). Models are evaluated once on 1,000 test articles via \textbf{ROUGE-1}, \textbf{ROUGE-2}, and \textbf{ROUGE-L} F1, generated length, trigram repetition, and manual hallucination auditing.
+
+\section*{3. Dataset Used}
+We use \textbf{XSum} (Hugging Face: \texttt{EdinburghNLP/xsum}) introduced by Narayan \emph{et al.}\ [1], comprising 226,711 BBC articles (`204,045` train / `11,332` val / `11,334` test) whose opening bold one-sentence journalist digest was extracted as target \texttt{summary}. After filtering empty rows, we sampled \textbf{20,000} train, \textbf{1,000} validation, and \textbf{1,000} test articles (\texttt{SEED=42}). Model 1 builds a 6,000-word vocabulary strictly on the 20k training split and truncates inputs/targets to 400/40 tokens; \texttt{t5-small} uses its 32k SentencePiece vocabulary prefixed with \texttt{"summarize: "}.
+
+\section*{4. Dataset Statistics}
+Articles average $381.6 \pm 295.5$ words (median 302, 95th percentile 948; \textbf{35.32\%} exceed 400 words), while summaries average $21.7 \pm 5.4$ words (median 22, 95th 30), giving a \textbf{17.55$\times$ compression factor} (mean ratio 0.101). Crucially, \textbf{82.96\% $\pm$ 12.67\%} of summary bigrams (36.02\% unigrams) are \emph{novel} (absent from the article), confirming extreme abstractiveness.
+
+\begin{table}[h]
+\centering
+\caption{XSum 20k/1k/1k subset statistics.}
+\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Official / sampled splits & 204k/11k/11k $\rightarrow$ 20,000 / 1,000 / 1,000 \\
+Article words (mean / med / P95) & $381.6 \pm 295.5$ / 302 / 948 (35.3\% $>400$) \\
+Summary words (mean / med / P95) & $21.7 \pm 5.4$ / 22 / 30 words \\
+Compression \& novel bigrams & 17.55$\times$ (ratio 0.101); \textbf{82.96\%} novel 2-grams \\
+Model 1 / T5 vocabularies & 6,000 words (train-only) / 32,128 SentencePiece \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig_report_eda.png}
+\caption{XSum EDA: (a) article words; (b) summary words; (c) \% novel summary bigrams (mean 83.0\%).}
+\end{figure}
+
+\section*{5. Methodology}
+\subsection*{5.1 Learning Setting \& Hardware}
+All experiments ran on an \textbf{Intel Core i5-7200U CPU} (2 cores / 4 threads, PyTorch 2.15 CPU). We compare: (1) \textbf{\texttt{Lead-1}} (first sentence); (2) \textbf{Model 1}: custom weight-tied GRU encoder--decoder with Luong multiplicative attention [3] (992.5s training on 20k articles); and (3) \textbf{Model 2}: pretrained \texttt{google-t5/t5-small} [2] (60.5M params; parameter-efficient frozen encoder + full 6-layer decoder/LM-head fine-tuning, 41.6M trainable params, 3 epochs in 875.4s).
+
+\subsection*{5.2 Data Split \& Leakage Prevention}
+Subsets come strictly from official XSum train/val/test partitions (\texttt{SEED=42}), persisted as CSVs. Model 1's vocabulary is fitted on \texttt{train} only, checkpoints are chosen by validation cross-entropy, and the 1,000 test articles are decoded once.
+
+\subsection*{5.3 Parameter Settings}
+\begin{table}[h]
+\centering
+\caption{Architecture and decoding settings.}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Model} & \textbf{Architecture / Search} & \textbf{Selected Setting} \\
+\midrule
+Lead-1 & Extractive 1st sentence & No parameters \\
+Model 1 (GRU) & Emb 80, Hid 96, Luong Attn, & AdamW $\text{lr}=4\cdot10^{-3}$, drop 0.2, \\
+ & Greedy ($k=1$) vs.\ Beam ($k=4$) & LS 0.05, 5 ep, Beam $k=4$, no3g \\
+Model 2 (T5) & \texttt{t5-small} (ZS vs.\ 3-ep FT), & AdamW $\text{lr}=4\cdot10^{-4}$, 3 ep, \\
+ & Beam $k=4$, \texttt{no\_repeat\_3gram} & Beam $k=4$, max 34 tok \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{6. Results and Analysis}
+\subsection*{6.1 Results}
+Table 3 reports test-set ROUGE F1 (\%) on 1,000 articles. Model 1 validation CE fell from 5.43 to 4.58 across 5 epochs, and \texttt{t5-small} validation CE dropped from 4.13 (zero-shot) to \textbf{2.88} after 3 epochs (Fig.\ 2). Five test examples (Ref vs.\ M1 vs.\ M2): (1) \emph{Actor Valentine dies}: Ref ``Actor Anthony Valentine... died at 76'' | M1 ``a man has died in the age of the uk.'' | M2 ``A man who died after being diagnosed with Parkinson's disease in 2012 has been described as `brilliant'...'' (2) \emph{Port Vale}: Ref ``Port Vale have parted company with three... staff'' | M1 ``league one side vale have signed a new league side...'' | M2 ``Vale's former assistant, Michael Brown, has been placed in temporary charge of the club.'' (3) \emph{Marmite}: Ref ``Morrisons has increased the cost of a jar of Marmite...'' | M1 ``the uk is to get the eu...'' | M2 ``Morrisons has raised the wholesale price of a jar made by Unilever over... falling pound...'' (4) \emph{Sao Paulo}: Ref ``Security forces in Sao Paulo have cleared a central square...'' | M1 ``more than 100 people have been arrested...'' | M2 ``The mayor of Sao Paulo has said he wants to move the addicts on and provide them with housing.'' (5) \emph{Octopuses}: Ref ``Octopuses may have more complex social interactions...'' | M1 ``a new study has been given...'' | M2 ``A study of a group of octopuses in Sydney showed a range of behaviours that may indicate social signalling.''
+
+\begin{table}[h]
+\centering
+\caption{Test-set ROUGE F1 (\%), length, and repeated 3-grams.}
+\scriptsize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model / Decoding} & \textbf{R-1} & \textbf{R-2} & \textbf{R-L} & \textbf{Words} & \textbf{Rep3\%} \\
+\midrule
+Lead-1 Baseline & 16.13 & 1.52 & 11.87 & 20.0 & 1.3\% \\
+M1: GRU+Attn (Untuned Ep1, $k=1$) & 16.13 & 2.20 & 13.69 & 14.9 & 43.8\% \\
+M1: GRU+Attn (Ep5 Greedy, $k=1$) & 16.53 & 3.16 & 14.11 & 19.4 & 63.2\% \\
+M1: GRU+Attn (Tuned Beam $k=4$) & 19.97 & 4.27 & 16.62 & 13.9 & \textbf{0.0\%} \\
+M2: \texttt{t5-small} (Untuned ZS) & 18.72 & 2.31 & 13.73 & 24.3 & 14.4\% \\
+M2: \texttt{t5-small} (3-Ep FT, Beam 4) & \textbf{25.11} & \textbf{5.77} & \textbf{19.07} & 17.8 & 0.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig_report_results.png}
+\caption{Training and validation CE loss curves: (a) Model 1 GRU+Attention; (b) Model 2 \texttt{t5-small}.}
+\end{figure}
+
+\subsection*{6.2 Analysis}
+\textbf{Why Lead-1 fails on XSum:} Unlike CNN/DailyMail's inverted-pyramid lead, XSum removes the BBC article's opening digest as ground truth, leaving narrative background or quotes in sentence 1, and 82.96\% of target bigrams never appear verbatim in the article. \textbf{Hallucination audit (20 Model 2 outputs):} Reading \texttt{test[0..19]} against full articles showed \textbf{8/20 (40\%) fully faithful} and \textbf{12/20 (60\%) with hallucinations}: 9 intrinsic entity/role swaps (e.g., calling trainer Aidan O'Brien the champion jockey instead of Ryan Moore; stating 184 inmates were \emph{arrested} rather than \emph{escaped}) and 3 extrinsic fabrications (e.g., inventing ``two years in prison'' for a \pounds385 fine; inventing ``brain cancer''). \textbf{Truncation \& repetition:} Truncating inputs drops tail facts in 35.3\% of articles; unblocked RNN greedy decoding trapped hidden states in loops (63.2\% repeated 3-grams, e.g., ``the us state of the us state''), whereas beam search + trigram blocking eliminated loops (0.0\%) and raised M1 ROUGE-1 by $+3.44$ pts.
+
+\section*{7. Conclusion}
+Three-epoch fine-tuned \texttt{t5-small} reached 25.11/5.77/19.07 ROUGE-1/2/L on XSum, outperforming tuned GRU+Attention (19.97) and \texttt{Lead-1} (16.13), while trigram-blocked beam search eliminated RNN repetition. Entity-role hallucinations remain common (12/20), motivating GPU fine-tuning of \texttt{bart-large} with longer context and NLI consistency reranking.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini) for PyTorch attention/training boilerplate and two-column formatting in \texttt{C2\_notebook.ipynb} and \texttt{C2\_Report.tex}. I verified all content by executing the notebook top-to-bottom, auditing 20 generated summaries manually against source articles, and cross-checking every reported metric. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{xsum} S.\ Narayan \emph{et al.}, ``Don't give me the details, just the summary! Topic-aware CNNs for extreme summarization,'' \emph{EMNLP}, 2018. \url{https://huggingface.co/datasets/EdinburghNLP/xsum}
+\bibitem{t5} C.\ Raffel \emph{et al.}, ``Exploring the limits of transfer learning with a unified text-to-text transformer,'' \emph{JMLR}, vol.\ 21, 2020.
+\bibitem{luong} M.-T.\ Luong \emph{et al.}, ``Effective approaches to attention-based neural machine translation,'' \emph{EMNLP}, 2015.
+\end{thebibliography}
+
+\end{document}
