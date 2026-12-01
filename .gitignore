@@ -39,8 +39,13 @@ env/
 # Ignore raw downloaded datasets, but keep data/README.md and split CSVs if small
 */data/Dry_Bean_Dataset/
 */data/Dry_Bean_Dataset.csv
+*/data/winemag*
+*/data/*.parquet
+*/data/xsum_raw/
+*/checkpoints/
 !*/data/README.md
 !*/data/splits/*.csv
+!*/data/splits/*.csv.gz
 
 # LaTeX build artifacts
 *.aux
